@@ -1,5 +1,10 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useRef } from 'react';
 import './TaskWheel.scss';
+
+const WHEEL_COLORS = [
+  '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4',
+  '#FFEAA7', '#DDA0DD', '#98D8C8', '#F7DC6F'
+];
 
 function TaskWheel({ tasks, updateTaskStatus }) {
   const [isSpinning, setIsSpinning] = useState(false);
@@ -9,11 +14,6 @@ function TaskWheel({ tasks, updateTaskStatus }) {
   const [countdownInterval, setCountdownInterval] = useState(null);
   const [message, setMessage] = useState('');
   const wheelRef = useRef(null);
-
-  const colors = [
-    '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4',
-    '#FFEAA7', '#DDA0DD', '#98D8C8', '#F7DC6F'
-  ];
 
   const startSpin = () => {
     if (tasks.length === 0) {
@@ -93,39 +93,51 @@ function TaskWheel({ tasks, updateTaskStatus }) {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const getWheelSegments = useCallback(() => {
+  const createPieSlice = (index, total, radius, centerX, centerY) => {
+    const startPercent = index / total;
+    const endPercent = (index + 1) / total;
+    
+    const startAngle = startPercent * 2 * Math.PI - Math.PI / 2;
+    const endAngle = endPercent * 2 * Math.PI - Math.PI / 2;
+    
+    const x1 = centerX + radius * Math.cos(startAngle);
+    const y1 = centerY + radius * Math.sin(startAngle);
+    const x2 = centerX + radius * Math.cos(endAngle);
+    const y2 = centerY + radius * Math.sin(endAngle);
+    
+    const largeArcFlag = (endPercent - startPercent) > 0.5 ? 1 : 0;
+    
+    if (Math.abs(endPercent - startPercent - 1) < 0.0001) {
+      return `M ${centerX} ${centerY - radius} A ${radius} ${radius} 0 1 1 ${centerX - 0.1} ${centerY - radius} L ${centerX} ${centerY} Z`;
+    }
+    
+    return `M ${centerX} ${centerY} L ${x1} ${y1} A ${radius} ${radius} 0 ${largeArcFlag} 1 ${x2} ${y2} L ${centerX} ${centerY} Z`;
+  };
+
+  const getWheelSegments = () => {
     if (tasks.length === 0) return null;
     
-    const segmentAngle = 360 / tasks.length;
     const radius = 150;
+    const centerX = 150;
+    const centerY = 150;
+    const total = tasks.length;
     
-    const segments = tasks.map((task, index) => {
-      const startAngle = index * segmentAngle - 90;
-      const endAngle = (index + 1) * segmentAngle - 90;
+    return tasks.map((task, index) => {
+      const pathData = createPieSlice(index, total, radius, centerX, centerY);
       
-      const startRad = (startAngle * Math.PI) / 180;
-      const endRad = (endAngle * Math.PI) / 180;
-      
-      const x1 = 150 + radius * Math.cos(startRad);
-      const y1 = 150 + radius * Math.sin(startRad);
-      const x2 = 150 + radius * Math.cos(endRad);
-      const y2 = 150 + radius * Math.sin(endRad);
-      
-      const largeArcFlag = segmentAngle > 180 ? 1 : 0;
-      
-      const pathData = `M 150 150 L ${x1} ${y1} A ${radius} ${radius} 0 ${largeArcFlag} 1 ${x2} ${y2} Z`;
-      
-      const textAngle = startAngle + segmentAngle / 2;
-      const textRad = (textAngle * Math.PI) / 180;
+      const midPercent = (index + 0.5) / total;
+      const midAngle = midPercent * 2 * Math.PI - Math.PI / 2;
       const textRadius = radius * 0.65;
-      const textX = 150 + textRadius * Math.cos(textRad);
-      const textY = 150 + textRadius * Math.sin(textRad);
+      const textX = centerX + textRadius * Math.cos(midAngle);
+      const textY = centerY + textRadius * Math.sin(midAngle);
+      
+      const textRotation = midAngle * 180 / Math.PI + 90;
       
       return (
         <g key={task.id}>
           <path
             d={pathData}
-            fill={colors[index % colors.length]}
+            fill={WHEEL_COLORS[index % WHEEL_COLORS.length]}
             stroke="white"
             strokeWidth="2"
           />
@@ -137,16 +149,14 @@ function TaskWheel({ tasks, updateTaskStatus }) {
             fill="white"
             fontSize="12"
             fontWeight="600"
-            transform={`rotate(${textAngle + 90}, ${textX}, ${textY})`}
+            transform={`rotate(${textRotation}, ${textX}, ${textY})`}
           >
             {task.name.length > 6 ? task.name.substring(0, 6) + '...' : task.name}
           </text>
         </g>
       );
     });
-    
-    return segments;
-  }, [tasks, colors]);
+  };
 
   return (
     <div className="task-wheel">
